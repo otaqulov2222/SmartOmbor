@@ -8,6 +8,9 @@ on:
       - "artifacts/agent-tracker/**"
       - ".github/workflows/build-agent-tracker-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -86,3 +89,13 @@ jobs:
           name: agent-tracker-apk
           path: artifacts/agent-tracker/agent-tracker.apk
           retention-days: 90
+
+      - name: Publish public APK link (GitHub Release)
+        working-directory: artifacts/agent-tracker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=agent-tracker-latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Bordo Agent GPS (oxirgi APK)" --notes "Avtomatik yig'ilgan APK. Commit: ${GITHUB_SHA}" --latest=false
+          gh release upload "$TAG" agent-tracker.apk --repo "$GITHUB_REPOSITORY" --clobber
