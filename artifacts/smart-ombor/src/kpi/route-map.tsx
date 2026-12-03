@@ -12,6 +12,7 @@ export type RouteStop = {
   lat: number;
   lng: number;
   exactGps?: boolean;
+  unrouted?: boolean;
   debt?: string | number;
   visitedToday: boolean;
   visitedAt?: string | null;
@@ -514,8 +515,8 @@ export function RouteMap({
     layer.clearLayers();
     for (const s of orderedStops) {
       if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
-      const cls = s.visitedToday ? 'is-done' : s.isNext ? 'is-next' : 'is-wait';
-      const label = s.visitedToday ? `${s.step}✓` : String(s.step);
+      const cls = s.unrouted ? 'is-unrouted' : s.visitedToday ? 'is-done' : s.isNext ? 'is-next' : 'is-wait';
+      const label = s.unrouted ? '—' : s.visitedToday ? `${s.step}✓` : String(s.step);
       const approx = s.exactGps === false ? ' <em class="rm-approx">~</em>' : '';
       const icon = L.divIcon({
         className: 'rm-pin-wrap',
@@ -729,7 +730,8 @@ export function RouteMap({
 
     const timer = window.setTimeout(() => {
       void (async () => {
-        const valid = orderedStops.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
+        // Taxminiy (aniq GPS yo‘q) nuqtalar marshrut chizig‘iga kirmaydi
+        const valid = orderedStops.filter((s) => !s.unrouted && Number.isFinite(s.lat) && Number.isFinite(s.lng));
         if (!valid.length) {
           if (runId !== routeDrawGenRef.current) return;
           layer.clearLayers();
@@ -1033,11 +1035,11 @@ export function RouteMap({
                 title={s.name}
               >
                 <span className="rm-node-num">
-                  {s.visitedToday ? <CheckCircle2 size={15} /> : s.step}
+                  {s.visitedToday ? <CheckCircle2 size={15} /> : s.unrouted ? '—' : s.step}
                 </span>
                 <span className="rm-node-name">{s.name}</span>
               </button>
-              {idx < orderedStops.length - 1 ? (
+              {!s.unrouted && idx < orderedStops.length - 1 && !orderedStops[idx + 1].unrouted ? (
                 <span className={`rm-connector ${s.visitedToday ? 'is-done' : ''}`} />
               ) : null}
             </div>

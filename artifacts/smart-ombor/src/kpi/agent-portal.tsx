@@ -583,7 +583,7 @@ function AgentCabinetView({ standalone, onLogout }: { standalone: boolean; onLog
                   onClick={() => focusStop(c.id)}
                 >
                   <div className={`ag-stop-num ${c.visitedToday ? 'is-done' : c.isNext ? 'is-next' : ''}`}>
-                    {c.visitedToday ? '✓' : c.step}
+                    {c.visitedToday ? '✓' : c.unrouted ? '—' : c.step}
                   </div>
                   <div className="ag-stop-info">
                     <div className="ag-stop-title">

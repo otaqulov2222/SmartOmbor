@@ -70,10 +70,43 @@ function greedyNearest<T extends OrderableStop>(pool: T[], startLat: number, sta
  * Tashrif qilinganlar saqlanadi; qolganlari origin (agent) dan NN.
  * Har nuqtaga step / isNext / distanceM / fromAgentM yoziladi.
  */
+export type OrderedStop<T> = T & {
+  step: number;
+  isNext: boolean;
+  distanceM: number | null;
+  fromAgentM: number | null;
+  /** true = aniq GPS yo‘q (taxminiy) — marshrutga kirmaydi, step yo‘q */
+  unrouted: boolean;
+};
+
+/**
+ * Marshrut: faqat aniq GPS (admin) yoki bugun borilgan nuqtalar tartiblanadi.
+ * Taxminiy (aniq GPS yo‘q) nuqtalar marshrut hisobiga kirmaydi — oxirida «marshrutdan tashqari» bo‘lib qaytadi.
+ */
 export function orderStopsByNearest<T extends OrderableStop>(
   stops: T[],
   origin?: { lat: number; lng: number } | null,
-): Array<T & { step: number; isNext: boolean; distanceM: number | null; fromAgentM: number | null }> {
+): Array<OrderedStop<T>> {
+  const routed = stops.filter((s) => s.exactGps === true || s.visitedToday);
+  const unrouted = stops.filter((s) => !(s.exactGps === true || s.visitedToday));
+  const ordered = orderRoutedStopsByNearest(routed, origin);
+  return [
+    ...ordered,
+    ...unrouted.map((s) => ({
+      ...s,
+      step: 0,
+      isNext: false,
+      distanceM: null,
+      fromAgentM: null,
+      unrouted: true,
+    })),
+  ];
+}
+
+function orderRoutedStopsByNearest<T extends OrderableStop>(
+  stops: T[],
+  origin?: { lat: number; lng: number } | null,
+): Array<OrderedStop<T>> {
   const visited = stops
     .filter((s) => s.visitedToday)
     .sort((a, b) => String(a.visitedAt || '').localeCompare(String(b.visitedAt || '')));
@@ -119,6 +152,6 @@ export function orderStopsByNearest<T extends OrderableStop>(
     if (isNext && hasOrigin) distanceM = fromAgentM;
     else if (idx > 0) distanceM = haversineM(ordered[idx - 1], item);
     else if (hasOrigin) distanceM = fromAgentM;
-    return { ...item, step: idx + 1, isNext, distanceM, fromAgentM };
+    return { ...item, step: idx + 1, isNext, distanceM, fromAgentM, unrouted: false };
   });
 }

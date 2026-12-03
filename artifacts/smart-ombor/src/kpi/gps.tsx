@@ -361,7 +361,7 @@ export function GpsPage() {
                   <tr key={p.id} onClick={() => { setSelectedStopId(p.id); focusStop(p.id); }} style={{ cursor: 'pointer' }}>
                     <td data-label="#">
                       <span className={`ag-stop-num ${p.visitedToday ? 'is-done' : p.isNext ? 'is-next' : ''}`}>
-                        {p.visitedToday ? '✓' : p.step}
+                        {p.visitedToday ? '✓' : p.unrouted ? '—' : p.step}
                       </span>
                     </td>
                     <td data-label="Savdo nuqtasi"><b>{p.name}</b><div className="kpi-muted">{p.phone}</div></td>
