@@ -36,6 +36,7 @@ minimumReleaseAgeExclude:
 
 packages:
   - artifacts/*
+  - '!artifacts/agent-tracker'
   - lib/*
   - lib/integrations/*
   - scripts
