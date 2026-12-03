@@ -1,0 +1,78 @@
+name: Build Bordo Agent GPS APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/agent-tracker/**"
+      - ".github/workflows/build-agent-tracker-apk.yml"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install & Build Web Assets
+        working-directory: artifacts/agent-tracker
+        run: |
+          npm install
+          npm run build
+
+      - name: Add Android platform & patch permissions
+        working-directory: artifacts/agent-tracker
+        run: |
+          npx cap add android
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, "r", encoding="utf-8").read()
+          perms = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_BACKGROUND_LOCATION",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_LOCATION",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.WAKE_LOCK",
+          ]
+          inject = ""
+          for perm in perms:
+              tag = f'<uses-permission android:name="{perm}" />'
+              if perm not in s:
+                  inject += "    " + tag + "\n"
+          if inject:
+              s = s.replace("<application", inject + "    <application", 1)
+              open(p, "w", encoding="utf-8").write(s)
+          PY
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: artifacts/agent-tracker/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../agent-tracker.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-tracker-apk
+          path: artifacts/agent-tracker/agent-tracker.apk
+          retention-days: 90

@@ -356,6 +356,15 @@ router.post("/kpi/agent/logout", requireKpiAgent(), async (req, res, next) => {
   }
 });
 
+router.get("/kpi/agent/work-hours", async (_req, res, next) => {
+  try {
+    const { agentWorkHours } = await import("../lib/kpi/work-hours");
+    res.json(agentWorkHours());
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/kpi/agent/me", requireKpiAgent(), async (_req, res, next) => {
   try {
     const agent = getKpiAgent(res);
