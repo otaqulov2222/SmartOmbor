@@ -1,5 +1,6 @@
 import { moyskladToken } from "./connection";
 import { logger } from "./logger";
+import { assertMsMethodAllowed, MsSafetyError } from "./ms-safety";
 
 const BASE = "https://api.moysklad.ru/api/remap/1.2";
 /** Bitta MoySklad fetch — nginx 504 oldidan uziladi. */
@@ -74,6 +75,15 @@ export async function moyskladBinary(url: string): Promise<{ type: string; body:
 export async function moyskladSend<T>(path: string, body?: unknown, method: "POST" | "PUT" | "DELETE" = "POST"): Promise<T> {
   const token = moyskladToken();
   if (!token) throw new MoySkladError("MOYSKLAD_TOKEN is not set", 503);
+  try {
+    assertMsMethodAllowed(method, path, body);
+  } catch (error) {
+    if (error instanceof MsSafetyError) {
+      logger.error({ path, method, err: error.message }, "MS safety lock blocked request");
+      throw new MoySkladError(error.message, error.status);
+    }
+    throw error;
+  }
   let last: unknown;
   for (let attempt = 0; attempt < 6; attempt += 1) {
     await takeSlot();

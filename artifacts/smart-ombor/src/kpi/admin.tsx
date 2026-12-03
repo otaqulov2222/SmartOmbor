@@ -609,7 +609,6 @@ export function KpiDashboardPage() {
                 <th className="is-num">Mijozlari</th>
                 <th className="is-num">Kirim</th>
                 <th className="is-num">Chiqim</th>
-                <th className="is-num">Reja %</th>
                 <th className="is-num">KPI</th>
               </tr>
             </thead>
@@ -626,7 +625,6 @@ export function KpiDashboardPage() {
                   <td data-label="Mijozlari" className="is-num">{agentMsPending(a) ? '…' : a.customers}</td>
                   <td data-label="Kirim" className="is-num">{agentMsPending(a) ? '…' : uzs(a.paidTotal ?? 0)}</td>
                   <td data-label="Chiqim" className="is-num">{agentMsPending(a) ? '…' : uzs(a.salesTotal)}</td>
-                  <td data-label="Reja %" className="is-num">{a.planPct != null ? `${a.planPct}%` : '—'}</td>
                   <td data-label="KPI" className="is-num"><b className="is-ok">{uzs(a.kpiTotal)}</b></td>
                 </tr>
               ))}
@@ -864,7 +862,6 @@ function AgentsSection({
               <th className="is-num">Mijozlar</th>
               <th className="is-num">Kirim</th>
               <th className="is-num">Chiqim</th>
-              <th className="is-num">Reja %</th>
               <th className="is-num">KPI</th>
             </tr>
           </thead>
@@ -881,19 +878,18 @@ function AgentsSection({
                   <td data-label="Mijozlar" className="is-num">{pending ? '…' : a.customers}</td>
                   <td data-label="Kirim" className="is-num">{pending ? '…' : uzs(a.paidTotal ?? 0)}</td>
                   <td data-label="Chiqim" className="is-num">{pending ? '…' : uzs(a.salesTotal)}</td>
-                  <td data-label="Reja %" className="is-num">{a.planPct != null ? `${a.planPct}%` : '—'}</td>
                   <td data-label="KPI" className="is-num"><b className="is-ok">{uzs(a.kpiTotal)}</b></td>
                 </tr>
               );
             })}
             {!sorted.length && !list.isLoading ? (
               <tr>
-                <td colSpan={7} className="kpi-muted">Agentlar topilmadi.</td>
+                <td colSpan={6} className="kpi-muted">Agentlar topilmadi.</td>
               </tr>
             ) : null}
             {list.isLoading ? (
               <tr>
-                <td colSpan={7} className="kpi-muted">Yuklanmoqda…</td>
+                <td colSpan={6} className="kpi-muted">Yuklanmoqda…</td>
               </tr>
             ) : null}
           </tbody>
@@ -904,7 +900,6 @@ function AgentsSection({
                 <td className="is-num"><b>{totals.mijoz}</b></td>
                 <td className="is-num"><b>{uzs(totals.kirim)}</b></td>
                 <td className="is-num"><b>{uzs(totals.chiqim)}</b></td>
-                <td />
                 <td className="is-num"><b className="is-ok">{uzs(totals.kpi)}</b></td>
               </tr>
             </tfoot>

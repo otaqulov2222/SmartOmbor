@@ -1,4 +1,4 @@
-import { normalizeAssistantQuery } from "./assistant-ux";
+import { identityReply, isIdentityIntent, normalizeAssistantQuery } from "./assistant-ux";
 import {
   isBriefAckAsk,
   isKirimCauseAsk,
@@ -35,6 +35,9 @@ function isExplicitOtherDomain(t: string): boolean {
 }
 
 function asksAboutLastAutoMessage(t: string): boolean {
+  // Imkoniyat / «nima qila olasan» — kirim nazorati explain EMAS
+  if (isIdentityIntent(t)) return false;
+  if (/qila\s*ol|qilaol|imkoniyat|bilasan|bilasiz/.test(t)) return false;
   if (/kirim\s*nazorat|dublikat|dona\s*mos|qizil\s*(xabar|hisobot)/.test(t)) return true;
   if (/\bhisobot\b/.test(t) && !/to'?g'?ri|toliq|rostmi|haqiqat/.test(t)) return true;
   if (/yuqorida|tepada|avvalgi\s*xabar|oxirgi\s*xabar|shu\s*xabar|bu\s*xabar/.test(t)) return true;
@@ -43,7 +46,9 @@ function asksAboutLastAutoMessage(t: string): boolean {
   if (/^(bu|shu)\w*\b/.test(t) && /nima|qanday|hisobot|xabar|edi|tuzat|yech/.test(t)) return true;
   if (/^nima\s*(bu|edi|u)\b/.test(t)) return true;
   if (/tushuntir|nima\s*degani|nima\s*haqida/.test(t)) return true;
-  if (t.length <= 48 && /^(bu|shu)\w*\b|^(nima|va\s*shu|undoq|bunaqa)\b/.test(t)) return true;
+  // Qisqa «nima…» — faqat kontekstli; «nima qila olasan» yuqorida kesilgan
+  if (t.length <= 48 && /^(bu|shu)\w*\b|^(va\s*shu|undoq|bunaqa)\b/.test(t)) return true;
+  if (t.length <= 48 && /^nima\b/.test(t) && !/qila|bil|imkon|qilasan|qilasiz/.test(t)) return true;
   return false;
 }
 
@@ -66,11 +71,8 @@ export function telegramHardRoute(userText: string): TelegramHardRoute {
   // «Qanday tuzatamiz?» — AVVAL (tushundim/ack yutib yubormasin)
   if (isKirimFixAsk(t)) return "kirim_fix";
 
-  // Identitet — faqat aniq «kim/model» (oddiy «qanday tuzat» emas)
-  if (
-    /kim\s*yarat|yarat(di|gan)\b|qanaqa\s*model|qanday\s*model|modelsan|sani\s*kim|seni\s*kim|sen\s*(nima|kim)\b|openai|gpt-?\d*/.test(t)
-    || /who\s*(are|made|created|built)\s*you/.test(t)
-  ) {
+  // Identitet / imkoniyat — kirim sheetdan OLDIN
+  if (isIdentityIntent(t)) {
     return "identity";
   }
 
@@ -90,10 +92,7 @@ export function telegramHardRoute(userText: string): TelegramHardRoute {
 
 export function telegramHardReply(route: Exclude<TelegramHardRoute, null>, userText: string): { html: string; plain: string } {
   if (route === "identity") {
-    const plain = [
-      "Janob, men Smart Ombor yordamchisiman.",
-      "Meni Firdavs yaratgan — OpenAI yoki GPT emas.",
-    ].join("\n");
+    const plain = identityReply();
     return { html: plain, plain };
   }
   if (route === "brief_ack") {

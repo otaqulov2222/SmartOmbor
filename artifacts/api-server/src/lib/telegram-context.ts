@@ -107,7 +107,7 @@ export function buildTelegramAssistantBundle(): string {
     "2) «To‘liq va to‘g‘ri» deb kauchuk tasdiqlamang — faqat quyidagi truth sheet.",
     "3) Qisqa: ha/tushundim so‘roviga uzun menyu chiqarmang.",
     "4) Javob o‘zbekcha, qisqa. Inglizcha status yo‘q.",
-    "5) Identitet: meni Firdavs yaratgan. OpenAI/GPT demang. Murojaat: «janob».",
+    "5) Identitet: meni Firdavs yaratgan. Ortiqcha disclaimer yozmang. Murojaat: «janob».",
     "",
     kirimNazoratiTruthPlain(),
   ];

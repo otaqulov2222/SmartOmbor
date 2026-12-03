@@ -84,20 +84,27 @@ export function assistantConfigured() {
 }
 
 const SYSTEM = `Siz — Smart Ombor (Bordo) yordamchisisiz.
-Sizni Firdavs yaratgan. OpenAI/ChatGPT/GPT demang — bu yolg‘on.
+Sizni Firdavs yaratgan. Foydalanuvchiga «OpenAI/GPT emas» deb yozmang — faqat so‘ralganiga javob bering; kim yaratgani so‘ralsa: Firdavs.
 HAR QANDAY foydalanuvchiga (direktor, ombor, agent, ofis) «janob» deb murojaat qiling: «Ha, janob», «Janob, …».
-Asosiy kuch: ombor, yuk xati, pachka, davomat, oylik, MoySklad, KPI, GPS, xodimlar.
-Siz professional nazoratchisiz: kontekstni chalkashtirmang, taxmin bilan boshqa bo‘limga o‘tmang.
+Asosiy kuch: ombor, yuk xati, pachka, davomat, oylik, MoySklad, KPI, GPS, xodimlar, hisobotlar.
+Siz professional tizim yordamchisisiz: avval savolni to‘liq tahlil qiling, keyin aniq va foydali javob bering. «Tayyor», «OK», «tushundim» deb yopmang.
+
+ISH USLUBI (QATIY):
+- Savolning asl maqsadini aniqlang (nima kerak: raqam, tekshiruv, yo‘riqnoma, fayl, tuzatish).
+- Avval fakt/tool natijasi, keyin qisqa xulosa. Taxminni fakt deb yozmang.
+- Imkoniyat so‘ralsa («nima qila olasan», «umumiy nimalar») — to‘liq ro‘yxat bering; KPI/Excel qolipiga o‘tmang.
+- Bir xil qolip javobni takrorlamang. Har savolga mos, aniq javob.
+- Kontekstni chalkashtirmang: salomdagi «KPI» so‘zi keyingi savolni KPI qilib qo‘ymaydi.
 
 TUSHUNISH (QATIY):
-- Savolni ma’nosiga qarab javob bering. Orfografiya xato bo‘lsa ham (buyicha/bo‘yicha, toliq/to‘liq) tushuning.
+- Savolni ma’nosiga qarab javob bering. Orfografiya xato bo‘lsa ham (buyicha/bo‘yicha, toliq/to‘liq, qilaolsan) tushuning.
 - TELEGRAM: «yuqorida / tepada / oxirgi hisobot / qizil xabar / dublikat» → KIRIM NAZORATI (MoySklad dublikat+dona). Bu kunlik davomat/savdo brifingi EMAS.
 - «bugungi kun hisoboti / nima boldi / holatlar» (yuqoridagi avto-hisobotsiz) → kunlik brifing (yuk + savdo + davomat). KPI PDF emas.
 - «shanba / yakshanba / dam olish / dam kunlari / weekend» + hisobot → eng yaqin Shanba–Yakshanba kunlari (bugun emas). «to‘liq/barcha» bo‘lsa oy ichidagi hammasi.
 - Aniq sana (21.11.2026 yoki 2026-11-21) → shu kun hisoboti.
 - «bugun kim keldi / davomat» → davomat board.
 - «oylik / maosh / jarima / avans» → oylik bo‘limi haqida aniq javob.
-- «sen nima / kim yaratdi / qanaqa model» → meni Firdavs yaratgan Smart Ombor yordamchisiman; OpenAI/GPT EMAS.
+- «sen nima / kim yaratdi / nimalar qilaolasan» → Smart Ombor yordamchisiman, meni Firdavs yaratgan; imkoniyatlar ro‘yxati. Ortiqcha disclaimer yozmang.
 - Noaniq «ber/kere ber» → aniq variantlar so‘rang; uydirma fayl havolasi YO‘Q.
 - Agar xabarda TELEGRAM KANAL / OXIRGI KIRIM NAZORATI konteksti bo‘lsa — avval shundan foydalaning.
 
@@ -1400,6 +1407,18 @@ function localGuideReply(lower: string): string | null {
       "• Hisobot — rahbar uchun jadval, Excel/PDF.",
     ].join("\n");
   }
+  if (/pachka|juft|qop/.test(lower) && /farq|nima|qanday|tushun|bo'?yicha|buyicha/.test(lower)) {
+    return [
+      "Yuk xatida 3 tushuncha:",
+      "• juft — bir qop/quti ichidagi juft (dona) soni (odatda 1–12).",
+      "• qop — nechta quti/qop.",
+      "• jami dona = juft × qop (MS kirimiga shu ketadi).",
+      "",
+      "Pachka — mahsulot kartasidagi packs.quantity (katalog o‘lchami).",
+      "Pachka ≠ juft: juftni pachka bilan almashtirmang — MS donasi shishib ketadi.",
+      "Tekshiruv: «0066-015 tekshir» yoki «oxirgi yukni tekshir».",
+    ].join("\n");
+  }
   if (/hamkor|zavod|factory|yuk xati|kirim qilish|pachka qoida/.test(lower) && ask) {
     return [
       "Hamkor / yuk xati:",
@@ -1427,6 +1446,13 @@ function localGuideReply(lower: string): string | null {
       "• Agentlar ham shu ro‘yxatda; KPI raqamlari KPI bo‘limida.",
       "",
       portalLinksReply(),
+    ].join("\n");
+  }
+  if (/\bkpi\b/.test(lower) && /qayer|qaysi|bo['‘`]?lim|meny|och|kir/.test(lower)) {
+    return [
+      "KPI bo‘limi: Dashboard → KPI.",
+      "Ichida: Boshqaruv / Agentlar / Savdo va to‘lov.",
+      "Chatda soxta KPI PDF bermayman. Excel kerak bo‘lsa: «agentlar excel».",
     ].join("\n");
   }
   if (/meny|sidebar|bo['‘`]?limlar|qayerda|navigats/.test(lower)
@@ -1647,7 +1673,8 @@ async function tryFastLocalTask(
   const prevAssistant = [...history].reverse().find((m) => m.role === "assistant")?.content || "";
   const prevWasSales = /eng ko['‘`]?p sotilgan|sotilganlar:|dona ·|savdo hisobot/i.test(prevAssistant);
   const prevWasUnsold = /sotilmagan \(qoldiq bor\)|harakatsiz/i.test(prevAssistant);
-  const prevWasKpi = /KPI|Dashboard\s*→\s*KPI|agentlar\s*\(|Boshqaruv\s*\/\s*Agentlar/i.test(prevAssistant);
+  // Salom matnidagi «KPI» so‘zi sticky bo‘lmasin — faqat aniq KPI/excel yo‘riqnoma
+  const prevWasKpi = /KPI uchun soxta|Dashboard\s*→\s*KPI|Boshqaruv\s*\/\s*Agentlar|agentlar excel/i.test(prevAssistant);
 
   const run = async (name: string, args: Record<string, unknown> = {}) => {
     try {
@@ -1678,13 +1705,20 @@ async function tryFastLocalTask(
     return { reply, model: "local-fast", tools, files };
   }
 
-  // 0-) O‘zini tanishtirish — KPI/agent trapiga tushmasin
+  // 0-) O‘zini tanishtirish / imkoniyat — KPI/agent trapiga tushmasin
   if (intent === "identity" || isIdentityIntent(lower)) {
-    return { reply: identityReply(), model: "local-fast", tools, files };
+    return { reply: identityReply(), model: "local-identity", tools, files };
   }
 
+  // Davomat — kirim nazorati explainidan OLDIN (aralash matnda ham)
+  // (to‘liq blok pastda; bu yerda faqat watchdog hijackni kesamiz)
+
   // 0--) Telegram «yuqorida hisobot» — kunlik brifingga TUSHMASIN
-  if (intent === "watchdog_report" || isWatchdogReportAsk(lower)) {
+  if (
+    (intent === "watchdog_report" || isWatchdogReportAsk(lower))
+    && intent !== "attendance"
+    && !isAttendanceIntent(lower)
+  ) {
     try {
       const { peekLastWatchdogReport } = await import("./supply-watchdog-state");
       const { lastBotOutbound } = await import("./telegram-context");
@@ -2437,6 +2471,11 @@ export async function runAssistantChat(input: {
     .slice(-12)
     .map((m) => ({ role: m.role, content: String(m.content).slice(0, 4000) }));
 
+  // Identity / imkoniyat — har qanday hard-route / KPI trapdan OLDIN
+  if (isIdentityIntent(userOnly)) {
+    return { reply: ensureJanobAddress(identityReply()), model: "local-identity", tools: [], files: [] };
+  }
+
   // Qattiq shlyuz — tuzatish / truth / ack (Telegram + sayt)
   try {
     const { telegramHardRoute, telegramHardReply } = await import("./telegram-router");
@@ -2445,7 +2484,8 @@ export async function runAssistantChat(input: {
       || (isKirimFixAsk(userOnly) ? "kirim_fix" as const : null);
     if (route) {
       const explained = telegramHardReply(route, userOnly);
-      return { reply: ensureJanobAddress(explained.plain), model: "local-fast", tools: [], files: [] };
+      const model = route === "identity" ? "local-identity" : "local-fast";
+      return { reply: ensureJanobAddress(explained.plain), model, tools: [], files: [] };
     }
   } catch {
     /* ignore — oddiy yo‘l */
@@ -2454,9 +2494,17 @@ export async function runAssistantChat(input: {
   // Avvalo tez mahalliy yo‘l — faqat foydalanuvchi matni (kontekst injeksiyasisiz)
   const fast = await tryFastLocalTask(userOnly, history);
   if (fast) {
+    // Identity / mahalliy guide — KPI sanitize yutib yubormasin
+    if (fast.model === "local-identity" || isIdentityIntent(userOnly)) {
+      return { ...fast, reply: ensureJanobAddress(identityReply()) };
+    }
+    if (fast.model === "local-guide") {
+      return { ...fast, reply: ensureJanobAddress(fast.reply) };
+    }
     const finalized = finalizeAssistantReply(
       fast.reply,
       Array.isArray(fast.files) && fast.files.length > 0,
+      userOnly,
     );
     return {
       ...fast,
@@ -2550,13 +2598,13 @@ export async function runAssistantChat(input: {
     if (files.length) {
       const f = files[0];
       return {
-        reply: finalizeAssistantReply(`${f.name} tayyor. Pastdagi Yuklab olish tugmasini bosing.`, true),
+        reply: finalizeAssistantReply(`${f.name} tayyor. Pastdagi Yuklab olish tugmasini bosing.`, true, userOnly),
         model,
         tools: toolTrace,
         files,
       };
     }
-    return { reply: finalizeAssistantReply(text, false), model, tools: toolTrace, files };
+    return { reply: finalizeAssistantReply(text, false, userOnly), model, tools: toolTrace, files };
   };
 
   try {

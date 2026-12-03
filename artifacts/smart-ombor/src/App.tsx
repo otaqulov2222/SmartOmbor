@@ -193,10 +193,6 @@ function LangSwitch({ compact = false }: { compact?: boolean }) {
     {open && <div className="lang-dd-menu" role="listbox">{options.map(o => <button key={o.code} type="button" role="option" aria-selected={lang === o.code} className={lang === o.code ? 'is-active' : ''} onClick={() => { setLang(o.code); setOpen(false); }} data-testid={`lang-${o.code}`}><span>{t(o.name)}</span><b>{o.code.toUpperCase()}</b></button>)}</div>}
   </div>;
 }
-function ScanMark({ size = 18 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" aria-hidden="true"><path d="M6 8V6.5A1.5 1.5 0 0 1 7.5 5H9M6 16v1.5A1.5 1.5 0 0 0 7.5 19H9M18 8V6.5A1.5 1.5 0 0 0 16.5 5H15M18 16v1.5a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M8 9.2v5.6M10.4 8.4v7.2M13.2 9.5v5M15.6 8v8" strokeWidth="1.7"/><path d="M7.2 12h9.6" strokeWidth="1.9"/></svg>;
-}
-
 /* ---------- auth pages ---------- */
 function AuthSplash({ title, body, children }: { title?: string; body?: string; children: ReactNode }) {
   return <div className="auth"><aside className="auth-side"><BrandMark light/>{(title || body) && <div>{title && <h1>{title}</h1>}{body && <p className="auth-body">{body}</p>}</div>}<LangSwitch/></aside><main className="auth-main">{children}</main></div>;
@@ -562,7 +558,7 @@ function WorkspaceChrome({ children, title, userName, onSignOut }: { children: R
       </div>
     </aside>
     <div className="main">
-      <header className="topbar"><button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label={t('common.menuOpen')} data-testid="button-navigation-open"><Menu size={20}/></button><div className="crumbs"><span className="crumb-root">{t('brand.name')}</span><ChevronRight size={14}/><b>{current ? t(current.key) : title}</b></div><div className="topbar-right"><span className="assistant-slot" data-assistant-slot /><LangSwitch compact/>{has('scanner') && ['/scanner', '/stock', '/receipts', '/transfers', '/inventory', '/partners'].includes(path) && <Link href="/scanner" className="scan-btn" data-testid="link-topbar-scanner" title={t('shell.scanner')} aria-label={t('shell.scanner')}><ScanMark size={17}/><span>{t('shell.scanner')}</span></Link>}</div></header>
+      <header className="topbar"><button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label={t('common.menuOpen')} data-testid="button-navigation-open"><Menu size={20}/></button><div className="crumbs"><span className="crumb-root">{t('brand.name')}</span><ChevronRight size={14}/><b>{current ? t(current.key) : title}</b></div><div className="topbar-right"><span className="assistant-slot" data-assistant-slot /><LangSwitch compact/></div></header>
       <ServerBillingBanner />
       <main className="content"><div className="page-enter">{children}</div></main>
     </div>

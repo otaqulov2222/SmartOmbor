@@ -284,6 +284,8 @@ export function isTrustedLocalReply(text: string): boolean {
     || /Kirim nazorati/i.test(t)
     || /Yuqoridagi (avtomatik )?xabar|Yuqoridagi hisobot/i.test(t)
     || /MoySklad (yuk\/)?kirim|dublikat va dona/i.test(t)
+    || /men Smart Ombor yordamchisiman/i.test(t)
+    || /Yordam bera olaman:/i.test(t)
   );
 }
 
@@ -299,11 +301,25 @@ export function looksLikeFakeKpiDownload(text: string): boolean {
   return false;
 }
 
+/** Soxta fayl o‘rniga — savol kontekstiga qarab yo‘riqnoma (har doim KPI emas). */
+export function fakeDownloadFallback(text = ""): string {
+  const t = String(text || "").toLowerCase();
+  if (/nima(lar)?\s*qila|qilaol|imkoniyat|kim\s*san|sen\s*(nima|kim)|yordamchi|umumiy\s*nima/.test(t)) {
+    return identityReply();
+  }
+  if (/kpi/.test(t)) return kpiFollowupReply();
+  return [
+    "Chatda soxta yuklab olish havolasi bermayman.",
+    "Aniq yozing: «bugungi kun hisoboti», «davomat PDF», «kirim excel», «agentlar excel».",
+    "KPI raqamlari: Dashboard → KPI.",
+  ].join("\n");
+}
+
 /** Soxta «yuklab olish» markdown havolalarini olib tashlash */
-export function stripFakeDownloadLinks(text: string): string {
+export function stripFakeDownloadLinks(text: string, userHint = ""): string {
   let out = String(text || "");
   if (looksLikeFakeKpiDownload(out)) {
-    return kpiFollowupReply();
+    return fakeDownloadFallback(userHint || out);
   }
   const before = out;
   // [KPI hisobotini yuklab olish](...) yoki [yuklab olish]
@@ -315,7 +331,7 @@ export function stripFakeDownloadLinks(text: string): string {
   out = out.replace(/\*{2,}/g, "");
   out = out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (out !== before.trim() && /yuklab|pdf|hisobot|havola/i.test(before) && !/Yuklab olish tugmasini/i.test(out)) {
-    if (!out || out.length < 40) return kpiFollowupReply();
+    if (!out || out.length < 40) return fakeDownloadFallback(userHint || before);
     out = `${out}\n\nFayl kerak bo‘lsa aniq yozing: «davomat PDF», «xodimlar excel» yoki KPI raqamlari uchun Dashboard → KPI ga kiring.`;
   }
   return out;
@@ -333,14 +349,14 @@ export function ensureJanobAddress(text: string): string {
   return `Janob,\n${t}`;
 }
 
-export function sanitizeAssistantReply(text: string): string {
+export function sanitizeAssistantReply(text: string, userHint = ""): string {
   let out = String(text || "");
   if (isTrustedLocalReply(out)) {
     out = localizeUzbekReply(out);
     return ensureJanobAddress(out.replace(/\n{3,}/g, "\n\n").trim());
   }
   if (looksLikeFakeKpiDownload(out)) {
-    return kpiFollowupReply();
+    return fakeDownloadFallback(userHint || out);
   }
   out = out.replace(/```[\s\S]*?```/g, (block) => {
     if (/JVBERi0|UEsDB|base64|PK\x03\x04/i.test(block) || block.length > 500) return "";
@@ -350,9 +366,9 @@ export function sanitizeAssistantReply(text: string): string {
   out = out.replace(/\bJVBERi0[A-Za-z0-9+/=\s]{40,}/g, "");
   out = out.replace(/\bUEsDB[A-Za-z0-9+/=\s]{40,}/g, "");
   out = out.replace(/data:application\/(?:pdf|vnd\.[a-z0-9.-]+);base64,[A-Za-z0-9+/=]+/gi, "");
-  out = stripFakeDownloadLinks(out);
-  if (looksLikeFakeKpiDownload(out) || (/kpi/i.test(out) && /\*{2,}|yuklab\s*olish\s*uchun/i.test(out))) {
-    return ensureJanobAddress(kpiFollowupReply());
+  out = stripFakeDownloadLinks(out, userHint);
+  if (looksLikeFakeKpiDownload(out)) {
+    return ensureJanobAddress(fakeDownloadFallback(userHint || out));
   }
   // Tor UI: keng jadvalni olib tashlash — lekin login/portal/http jadvallarini saqlash
   out = out.replace(/(?:^\|.+\|[ \t]*$\n?)+/gm, (table) => {
@@ -374,8 +390,17 @@ export function sanitizeAssistantReply(text: string): string {
 /** AI o‘zi haqida / «sen nima agentisan» / «kim yaratdi» */
 export function isIdentityIntent(lower: string): boolean {
   const t = normalizeAssistantQuery(lower);
+  // «sen umumiy nimalar qilaolsan», «nima qila olasan», «qila olasanmi»…
+  const canDo =
+    /nima(lar)?\s*qila\s*ol/.test(t)
+    || /nima(lar)?\s*qilaol/.test(t)
+    || /qila\s*olasan|qilaolasan|qila\s*olasiz|qilaolasiz/.test(t)
+    || /umumiy\s*nima(lar)?/.test(t)
+    || /nima(lar)?\s*(qil(a)?ol|bilasan|bilasiz)/.test(t)
+    || /imkoniyat(lar)?ing|vazifang|yordam\s*(nima|qayer)/.test(t);
   return (
-    /sen\s*(nima|kim)|sani\s*kim|seni\s*kim|nimani?\s*agent|qanday\s*agent|kim\s*san|vazifang|nima\s*qila\s*olasan|nima\s*bilasan/.test(t)
+    canDo
+    || /sen\s*(nima|kim)|sani\s*kim|seni\s*kim|nimani?\s*agent|qanday\s*agent|kim\s*san/.test(t)
     || /kim\s*yarat|yarat(di|gan|uvchi)|qanaqa\s*model|qanday\s*model|modelsan|qaysi\s*model|openai|gpt-?\d*/.test(t)
     || /who\s*are\s*you|what\s*can\s*you\s*do|who\s*(made|created|built)\s*you/.test(t)
   );
@@ -503,11 +528,13 @@ export function isWatchdogReportAsk(lower: string): boolean {
   const head = (t.split("[telegram kontekst")[0]?.split("telegram kanal")[0] || t)
     .replace(/---[\s\S]*$/g, "")
     .trim();
-  // Aniq boshqa domen — tegma
-  if (/\bkpi\b|davomat|oylik|maosh|savdo\s*hisobot|agentlar\s*excel|bugungi\s*kun\s*hisobot/.test(head)) {
+  // Foydalanuvchi DAVOMAT/oylik so‘rayapti — kirim explain emas (hatto «kirim nazorati» so‘zi bo‘lsa ham)
+  if (/davomat/.test(head) && /(ber|hisobot|buyicha|bo'?yicha|misol|kerak|ayt)/.test(head)) return false;
+  if (/\bkpi\b|oylik|maosh|savdo\s*hisobot|agentlar\s*excel|bugungi\s*kun\s*hisobot/.test(head)) {
     if (!/kirim\s*nazorat|dublikat|dona\s*mos/.test(head)) return false;
   }
-  if (/kirim\s*nazorat/.test(head)) return true;
+  if (/kirim\s*nazorat/.test(head) && !/davomat/.test(head)) return true;
+  if (/kirim\s*nazorat/.test(head) && /nima|yuqorida|tushuntir|bu\s*hisobot/.test(head) && !/davomat/.test(head)) return true;
   if (/qizil\s*(xabar|hisobot|ogoh)|dublikat(\s|\b)|dona\s*mos\s*emas/.test(head)) return true;
   // «bu nima buyicha hisobot» / «nima buyicha hisobot» / «hisobot nima»
   if (/nima\s*(buyicha|bo'?yicha)\s*hisobot|hisobot\s*nima|qanday\s*hisobot|bu\s+.*\bhisobot\b|shu\s+.*\bhisobot\b/.test(head)) {
@@ -601,7 +628,12 @@ export function wantsVagueGive(lower: string): boolean {
 
 export function vagueGiveReply(prevAssistant = ""): string {
   // Faqat aniq KPI konteksti — «agent» so‘zi AI suhbatidan kelib qolmasin
-  if (/kpi|dashboard\s*→\s*kpi|agentlar\s*\(|boshqaruv\s*\/\s*agentlar/i.test(prevAssistant)) {
+  // Identity / imkoniyat javobidan keyin KPI sticky bo‘lmasin
+  if (/smart\s*ombor yordamchi|yordam bera olaman|men smart ombor/i.test(prevAssistant)) {
+    return identityReply();
+  }
+  if (/kpi|dashboard\s*→\s*kpi|agentlar\s*\(|boshqaruv\s*\/\s*agentlar/i.test(prevAssistant)
+    && !/yordam bera olaman|smart ombor yordamchi/i.test(prevAssistant)) {
     return kpiFollowupReply();
   }
   return [
@@ -616,18 +648,20 @@ export function vagueGiveReply(prevAssistant = ""): string {
 }
 
 /** Oxirgi to‘siq: soxta PDF / **** / uydirma havola hech qachon chiqmasin */
-export function finalizeAssistantReply(text: string, hasFiles = false): string {
+export function finalizeAssistantReply(text: string, hasFiles = false, userHint = ""): string {
   const raw = String(text || "");
   if (isTrustedLocalReply(raw) || hasFiles) {
-    return ensureJanobAddress(sanitizeAssistantReply(raw));
+    return ensureJanobAddress(sanitizeAssistantReply(raw, userHint));
   }
-  let out = sanitizeAssistantReply(raw);
+  let out = sanitizeAssistantReply(raw, userHint);
   if (hasFiles) return ensureJanobAddress(out);
-  if (looksLikeFakeKpiDownload(out) || (/kpi/i.test(out) && /pdf|yuklab\s*olish\s*uchun|\*{2,}/i.test(out))) {
-    return ensureJanobAddress(kpiFollowupReply());
+  // Faqat HAQIQIY soxta KPI yuklash — oddiy «KPI» + «davomat PDF» bir matnda bo‘lsa ham yutib yubormasin
+  if (looksLikeFakeKpiDownload(out)) {
+    return ensureJanobAddress(fakeDownloadFallback(userHint || out));
   }
   // Bo‘sh yoki faqat **** qolgan javob — umumiy yo‘l-yo‘riq (KPI emas, agar KPI yo‘q)
   if (!out.trim() || /^\*{2,}$/.test(out.trim()) || /yuklab\s*olish\s*uchun\s*\*{0,8}\s*$/i.test(out)) {
+    if (isIdentityIntent(userHint)) return ensureJanobAddress(identityReply());
     return ensureJanobAddress(vagueGiveReply(""));
   }
   return ensureJanobAddress(out);
@@ -643,17 +677,18 @@ export function isKpiAgentsIntent(lower: string): boolean {
 
 export function identityReply(): string {
   return [
-    "Janob, men Smart Ombor yordamchisiman.",
-    "Meni Firdavs yaratgan — OpenAI yoki GPT emas.",
+    "Janob, men Smart Ombor yordamchisiman. Meni Firdavs yaratgan.",
     "",
     "Yordam bera olaman:",
-    "• bugungi umumiy hisobot (yuk, savdo, davomat)",
-    "• yuk xati tekshiruvi / pachka / MoySklad",
-    "• davomat, oylik, jarima",
-    "• savdo, sotilmagan tovar, qoldiq",
-    "• PDF/Excel hisobotlar",
+    "• bugungi / sanali umumiy hisobot (yuk, savdo, davomat)",
+    "• yuk xati: qabul, pachka, juft/qop, MoySklad kirim solishtirish",
+    "• davomat (kim keldi/kelmagan), oylik, jarima, avans",
+    "• savdo, eng ko‘p sotilgan, sotilmagan/qoldiq, buyurtma tavsiya",
+    "• xodimlar / login, portal havolalar, GPS / marshrut",
+    "• KPI: Dashboard → KPI",
+    "• PDF/Excel: davomat, kirim, agentlar/xodimlar",
     "",
-    "Masalan yozing: «bugungi kun hisoboti» yoki «0066-015 tekshir».",
+    "Masalan: «bugungi kun hisoboti», «0066-015 tekshir», «bugun kim keldi».",
   ].join("\n");
 }
 

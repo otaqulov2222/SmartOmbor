@@ -446,7 +446,48 @@ function Workspace({ account, shipments, token, onSent, dateLabel, money, fmt, l
           {(['all', 'sent', 'accepted', 'declined'] as const).map(status => <button type="button" key={status} className={historyStatus === status ? 'is-active' : ''} onClick={() => setHistoryStatus(status)}>{status === 'all' ? t('zavod.filter.all') : statusLabel(status)}</button>)}
         </div>
       </div>
-      {shown.length ? <div className="shipment-list">{shown.map(item => <article key={item.id} className="shipment"><header><button type="button" className="shipment-open" onClick={() => setOpenId(openId === item.id ? null : item.id)}><div><b>{item.number}</b><small>{dateLabel(item.date)} · {fmt(item.pairs)} {t('zavod.totalPairs').toLowerCase()} · {fmt(item.boxes)} {t('zavod.boxes').toLowerCase()}</small></div><span className={`badge ${statusClass(item.status)}`}>{statusLabel(item.status)}</span><strong>{money(item.amount)}</strong></button>{item.status !== 'accepted' && <button type="button" className="btn btn-secondary btn-sm" onClick={() => beginRevise(item)}><Pencil size={14}/>{item.status === 'declined' ? t('zavod.resend') : t('partners.edit')}</button>}</header>{openId === item.id && <ul className="yx-history-lines">{item.lines.map(line => <li key={line.id}><b>{['Bordo', line.factoryCode, line.sectionCode, line.productCode, line.size].filter(Boolean).join(' ')}</b><span data-label={t('zavod.size')}>{line.size || '—'}</span><span data-label={`${t('zavod.pairs')} / ${t('zavod.boxes')}`}>{fmt(line.pairs)} / {fmt(line.boxes)}</span><span data-label={t('zavod.price')}>{line.price ? money(line.price) : '—'}</span><span data-label={t('zavod.sum')}>{money(piecesOf(line) * line.price)}</span></li>)}</ul>}{openId === item.id && item.note && <p className="muted">{item.note}</p>}</article>)}</div> : <p className="muted">{shipments.length ? t('zavod.emptyFilter') : t('zavod.emptyHistory')}</p>}
+      {shown.length ? <div className="shipment-list">{shown.map(item => (
+        <article key={item.id} className="shipment">
+          <header>
+            <button type="button" className="shipment-open" onClick={() => setOpenId(openId === item.id ? null : item.id)}>
+              <div>
+                <b>{item.number}</b>
+                <small>{dateLabel(item.date)} · {fmt(item.pairs)} {t('zavod.totalPairs').toLowerCase()} · {fmt(item.boxes)} {t('zavod.boxes').toLowerCase()}</small>
+              </div>
+              <span className={`badge ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
+              <strong>{money(item.amount)}</strong>
+            </button>
+            {item.status !== 'accepted' && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => beginRevise(item)}>
+                <Pencil size={14}/>{item.status === 'declined' ? t('zavod.resend') : t('partners.edit')}
+              </button>
+            )}
+          </header>
+          {openId === item.id && (
+            <ul className="yx-history-lines">
+              <li className="yx-history-head" aria-hidden="true">
+                <span>{t('zavod.product')}</span>
+                <span>{t('zavod.size')}</span>
+                <span>{t('zavod.pairs')}</span>
+                <span>{t('zavod.boxes')}</span>
+                <span>{t('zavod.price')}</span>
+                <span>{t('zavod.sum')}</span>
+              </li>
+              {item.lines.map(line => (
+                <li key={line.id}>
+                  <b>{['Bordo', line.factoryCode, line.sectionCode, line.productCode, line.size].filter(Boolean).join(' ')}</b>
+                  <span data-label={t('zavod.size')}>{line.size || '—'}</span>
+                  <span data-label={t('zavod.pairs')}>{fmt(line.pairs)} juft</span>
+                  <span data-label={t('zavod.boxes')}>{fmt(line.boxes)} qop</span>
+                  <span data-label={t('zavod.price')}>{line.price ? money(line.price) : '—'}</span>
+                  <span data-label={t('zavod.sum')}>{money(piecesOf(line) * line.price)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {openId === item.id && item.note && <p className="muted">{item.note}</p>}
+        </article>
+      ))}</div> : <p className="muted">{shipments.length ? t('zavod.emptyFilter') : t('zavod.emptyHistory')}</p>}
     </section>}
     {section === 'profile' && <section className="cabinet-profile">
       <article><span>{t('zavod.profile.name')}</span><b>{account.name}</b></article>

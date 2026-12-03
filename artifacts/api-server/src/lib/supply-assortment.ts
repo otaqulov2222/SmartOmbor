@@ -138,12 +138,11 @@ function colorRows(line: Pick<ShipmentLine, "colors">) {
   return [...merged.values()];
 }
 
+/** Yuk xatida qo‘lda yozilgan pachka → MoySklad packs.quantity (shu son, shart). */
 export function packSizeOf(line: { pachka?: number; pairs?: number }): number {
   const pachka = Math.max(0, Math.round(Number(line.pachka) || 0));
-  if (!(pachka > 1) || pachka > 36) return 0;
-  const pairs = Math.max(0, Math.round(Number(line.pairs) || 0));
-  // Juft sonini pachka deb yozib yubormaslik (120 juft → packs.quantity=120).
-  if (pairs > 1 && pachka === pairs) return 0;
+  // Bo‘sh/1 = pachka yo‘q. Qolgan har qanday qo‘lda kiritilgan son MoySkladga yoziladi.
+  if (!(pachka > 1)) return 0;
   return pachka;
 }
 
@@ -665,12 +664,8 @@ async function createProduct(body: Record<string, unknown>, opts?: { skipLookup?
         const older = rankProductRows(twins.filter((row) => row.id !== created.id && recoveredCardFits(row, wanted)))
           ?? rankProductRows(twins.filter((row) => row.id !== created.id));
         if (older?.id) {
-          logger.warn({ wanted, created: created.id, reuse: older.id, reuseCode: older.code }, "MoySklad duplicate name after create — reusing existing card");
-          void optionalWrite(
-            () => moyskladSend(`/entity/product/${encodeURIComponent(created.id!)}`, undefined, "DELETE"),
-            "MoySklad duplicate product delete skipped",
-            { created: created.id, reuse: older.id },
-          );
+          // HARD LOCK: MS DELETE taqiqlangan — dublikat kartani o‘chirmaymiz, eski mustahkamini ishlatamiz.
+          logger.warn({ wanted, created: created.id, reuse: older.id, reuseCode: older.code }, "MoySklad duplicate name after create — reusing existing card (no DELETE)");
           return asCreated(await ensureUniqueProductCode(rememberProduct(older, [wanted])));
         }
       }

@@ -4,6 +4,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { dataFile } from "../lib/data-dir";
 import { addCatalogProduct, applyReceiptStock, canonicalFactoryCode, catalogForRead, compactCode, findProductsByLabel, lastNumericToken, listWaybillProducts, loadCatalog, loadCatalogForSupply, matchWaybillProduct, parseBordoName, peekCatalog, peekOrRecallCatalog, productBelongsToFactory, productCodeMatches, sameBordoColor, sameProductCode } from "../lib/catalog";
 import { buildSupplyPositions, ensurePachka, packSizeOf, pieceCount, productPackSize, receiptParts, stampWaybillCardPrices } from "../lib/supply-assortment";
+import { pairsSuspectOnSupply } from "../lib/kirim-lock";
 import { moysklad, moyskladAll, moyskladSend, MoySkladError, moyskladConfigured, permissionDenied, releaseMoySkladSlots, reserveMoySkladSlots, writeDropped } from "../lib/moysklad";
 import { logger } from "../lib/logger";
 import { recordAudit } from "../lib/audit";
@@ -54,17 +55,10 @@ function fail(res: Response, error: unknown) {
 /**
  * Juft (qadoqda) odatda 1–12. Katalog packSize juftga yozilganda 10/12/60 chiqadi
  * (0044-012: 6→60 ⇒ MS 600; 0035-017: ×12 ⇒ MS 2304).
+ * Qoida `kirim-lock.ts` da qotirilgan.
  */
 function pairsLooksInflated(line: { pairs: number; pachka: number; boxes: number }) {
-  const pairs = Math.round(Number(line.pairs) || 0);
-  const pachka = Math.round(Number(line.pachka) || 0);
-  const boxes = Math.round(Number(line.boxes) || 0);
-  if (!(pairs > 0)) return false;
-  // Odatiy poyabzal jufti >12 bo‘lmasa — packSize chalkashuvi
-  if (boxes > 0 && pairs > 12) return true;
-  if (pachka > 1 && pairs >= pachka * 5) return true;
-  if (!(pachka > 1) && pairs >= 30 && boxes > 0) return true;
-  return false;
+  return pairsSuspectOnSupply(line);
 }
 
 function bearer(req: Request) {
@@ -680,94 +674,20 @@ async function assertSupplyMatchesOrRollback(
       err: error instanceof Error ? error.message : error,
       deterministic,
     }, "MoySklad kirim integrity verify failed — rolling back");
-    // Transient (429/5xx/tarmoq) da to‘g‘ri hujjatni o‘chirmaymiz
+    // HARD LOCK: allowDelete bo‘lsa ham DELETE yo‘q
     if (meta.allowDelete && deterministic && !isTransientMsError(error)) {
-      await deleteSupplyDocument(supplyId, { softPermission: true });
+      logger.warn({ shipment: meta.shipmentId, supply: supplyId }, "Rollback delete skipped — hard lock");
     }
     throw error;
   }
 }
 
 /**
- * Live token: create/edit/delete probe. Fail → Telegram critical (soatlik).
- * Hujjat qoldirmaydi; o‘chirish muvaffaqiyatsiz bo‘lsa ham topiladi.
+ * Live token probe. HARD LOCK: supply DELETE umuman chaqirilmaydi (draft ham yaratilmaydi).
  */
 async function probeMsSupplyRights(): Promise<WatchFinding | null> {
   if (!moyskladConfigured()) return null;
-  const fakeId = "00000000-0000-0000-0000-00000000f101";
-  try {
-    await moyskladSend(`/entity/supply/${fakeId}`, undefined, "DELETE");
-  } catch (error) {
-    if (permissionDenied(error)) {
-      return {
-        key: "ms-rights-delete",
-        number: "MS-HUQUQ",
-        severity: "critical",
-        title: "Приёмки o‘chirish ruxsati yo‘q (1018)",
-        detail: "Token (Kassa Z.) da Удалить yo‘q. Сотрудники → Kassa → Настроить права → Закупки → Приёмки → Удалить. Soft-fail tufayli yangi kirim yoziladi, dublikat qo‘lda.",
-      };
-    }
-    // 404/1021 — ruxsat bor, obyekt yo‘q
-  }
-
-  try {
-    const [orgPage, agentPage, storePage] = await Promise.all([
-      moysklad<{ rows: Array<{ meta: { href: string; type: string; mediaType: string } }> }>("/entity/organization?limit=1"),
-      moysklad<{ rows: Array<{ meta: { href: string; type: string; mediaType: string } }> }>("/entity/counterparty?limit=1"),
-      moysklad<{ rows: Array<{ meta: { href: string; type: string; mediaType: string } }> }>("/entity/store?limit=1"),
-    ]);
-    const org = orgPage.rows[0]?.meta;
-    const agent = agentPage.rows[0]?.meta;
-    const store = storePage.rows[0]?.meta;
-    if (!org || !agent || !store) return null;
-
-    const stamp = Date.now().toString(36);
-    const created = await moyskladSend<{ id: string }>("/entity/supply", {
-      name: `SO-RIGHTS-${stamp}`,
-      organization: { meta: org },
-      agent: { meta: agent },
-      store: { meta: store },
-      applicable: false,
-      description: "SmartOmbor rights probe — auto-delete",
-    });
-    const id = created.id;
-    try {
-      await moyskladSend(`/entity/supply/${encodeURIComponent(id)}`, { description: `probe-ok ${stamp}` }, "PUT");
-    } catch (error) {
-      try { await deleteSupplyDocument(id, { softPermission: true }); } catch { /* ignore */ }
-      if (permissionDenied(error)) {
-        return {
-          key: "ms-rights-edit",
-          number: "MS-HUQUQ",
-          severity: "critical",
-          title: "Приёмки tahrirlash ruxsati yo‘q",
-          detail: "Сотрудники → Kassa → Настроить права → Закупки → Приёмки → Редактировать ni yoqing.",
-        };
-      }
-      throw error;
-    }
-    const deleted = await deleteSupplyDocument(id, { softPermission: true });
-    if (!deleted) {
-      return {
-        key: "ms-rights-delete-live",
-        number: "MS-HUQUQ",
-        severity: "critical",
-        title: "Приёмки o‘chirish live-probe muvaffaqiyatsiz",
-        detail: `Draft ${id} o‘chirilmadi (1018). Huquqni qayta oching; Soft Ombor soft-fail bilan ishlayveradi.`,
-      };
-    }
-  } catch (error) {
-    if (permissionDenied(error)) {
-      return {
-        key: "ms-rights-create",
-        number: "MS-HUQUQ",
-        severity: "critical",
-        title: "Приёмки yaratish ruxsati yo‘q",
-        detail: "Token da Создавать yo‘q — «MoySkladga kirim» ishlamaydi. Kassa huquqlarini tekshiring.",
-      };
-    }
-    logger.warn({ err: error instanceof Error ? error.message : error }, "MS rights probe skipped (non-permission)");
-  }
+  // DELETE hard-lock: create+delete probe o‘chirilgan — priyomkaga tegilmaydi.
   return null;
 }
 
@@ -910,38 +830,20 @@ async function ensureLinePachkas(
   }
 }
 
-/** @returns true o‘chirildi; false ruxsat yo‘q (kirim yozishni HECH QACHON to‘xtatmaydi). */
+/**
+ * HARD LOCK (egasi buyrug‘i): MoySkladda HECH NIMA o‘chirilmaydi.
+ * Rollback / orphan / dublikat / probe — hech qachon o‘chirmaydi.
+ * Soxta hujjat ham yaratilmaydi (ms-safety.ts).
+ * @returns always false
+ */
 async function deleteSupplyDocument(supplyId: string, _opts?: { softPermission?: boolean }): Promise<boolean> {
-  try {
-    await moyskladSend(`/entity/supply/${encodeURIComponent(supplyId)}`, { applicable: false }, "PUT");
-  } catch (error) {
-    logger.warn({ supplyId, err: error instanceof Error ? error.message : error }, "MoySklad supply unconduct before delete skipped");
-  }
-  try {
-    await moyskladSend(`/entity/supply/${encodeURIComponent(supplyId)}`, undefined, "DELETE");
-    return true;
-  } catch (error) {
-    logger.warn({ supplyId, err: error instanceof Error ? error.message : error }, "MoySklad supply delete failed");
-    if (permissionDenied(error)) {
-      // Soft always: 1018 / edit-delete gap must never block «MoySkladga kirim»
-      logger.warn({ supplyId }, "MS delete permission missing (1018) — kirim yozish davom etadi, dublikat qo‘lda tozalanadi");
-      return false;
-    }
-    throw error;
-  }
+  logger.error({ supplyId }, "MS supply DELETE blocked — owner hard lock (aslo o‘chirilmaydi)");
+  return false;
 }
 
+/** HARD LOCK: zero supply ham DELETE qilinmaydi. */
 async function replaceZeroSupply(supplyId: string) {
-  try {
-    await moyskladSend(`/entity/supply/${encodeURIComponent(supplyId)}`, { applicable: false }, "PUT");
-  } catch (error) {
-    logger.warn({ supplyId, err: error instanceof Error ? error.message : error }, "MoySklad supply unconduct skipped");
-  }
-  try {
-    await moyskladSend(`/entity/supply/${encodeURIComponent(supplyId)}`, undefined, "DELETE");
-  } catch (error) {
-    logger.warn({ supplyId, err: error instanceof Error ? error.message : error }, "MoySklad zero supply delete skipped");
-  }
+  logger.error({ supplyId }, "MS zero supply DELETE blocked — owner hard lock");
 }
 
 function uniqueSupplyConflict(error: unknown) {

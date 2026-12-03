@@ -6,6 +6,7 @@ import { dataFile } from "./data-dir";
 import { parseMarkups, parsePct, type SaleMarkup } from "./markup";
 import { canonicalFactoryCode, compactCode, normalizeBordoCode, normalizeBordoColor, normalizeBordoSize, sameProductCode } from "./catalog";
 import { logger } from "./logger";
+import { pairsInflatedOnWrite } from "./kirim-lock";
 
 export type ColorLine = { name: string; quantity: number };
 
@@ -539,15 +540,9 @@ export function moyskladDateTime(value?: Date) {
   return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}:${pick("second")}`;
 }
 
-/** Juft >12 + qop — odatda katalog packSize juftga yozilgan (MS 10×/12× dona). */
+/** Juft >12 + qop — qoida `kirim-lock.ts` da qotirilgan. */
 function linePairsInflated(line: Pick<ShipmentLine, "pairs" | "boxes" | "pachka">) {
-  const pairs = Math.round(Number(line.pairs) || 0);
-  const boxes = Math.round(Number(line.boxes) || 0);
-  const pachka = Math.round(Number(line.pachka) || 0);
-  if (!(pairs > 0) || !(boxes > 0)) return false;
-  if (pairs > 12) return true;
-  if (pachka > 1 && pairs >= pachka * 5) return true;
-  return false;
+  return pairsInflatedOnWrite(line);
 }
 
 export function createShipment(factoryId: string, input: { date?: string; note?: string; lines: Partial<ShipmentLine>[] }) {
